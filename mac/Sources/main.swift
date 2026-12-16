@@ -80,24 +80,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         read(text, markdown: ["md", "markdown"].contains(url.pathExtension.lowercased()))
     }
 
-    /// `aloud://read?text=…&reader=shown|hidden`, for other apps to send text
-    /// and say whether the reader opens. Without `reader`, the setting decides.
     private func readLink(_ url: URL) {
-        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        let value = { name in query.first { $0.name == name }?.value }
-        guard url.host == "read",
-              let text = value("text")?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty
-        else {
+        guard let link = ReadLink(url) else {
             NSSound.beep()
             return
         }
-        let showWindow: Bool
-        switch value("reader") {
-        case "shown": showWindow = true
-        case "hidden": showWindow = false
-        default: showWindow = settings.showReaderForSelections
-        }
-        read(text, showWindow: showWindow)
+        read(link.text, showWindow: link.showReader ?? settings.showReaderForSelections)
     }
 
     private func read(_ text: String, markdown: Bool = false, showWindow: Bool = true) {

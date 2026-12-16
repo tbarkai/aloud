@@ -115,3 +115,11 @@ pbpaste | uv run python main.py --speed 1.3
 ```bash
 uv run python -m unittest discover -s tests
 ```
+
+```bash
+swift test --package-path mac
+```
+
+```bash
+claude plugin test claude-mod
+```

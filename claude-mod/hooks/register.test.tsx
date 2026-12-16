@@ -56,6 +56,13 @@ test('a right-click with nothing selected gets no row', async $ => {
   await ui.unmount()
 })
 
+test('a selection of only whitespace gets no row', async $ => {
+  const ui = await $.ui.mount({ ...MENU, props: { selection: { text: ' \n\t' } } })
+
+  expect(await ui.find({ type: 'Button' })).toBeUndefined()
+  await ui.unmount()
+})
+
 test('a failed hand-off to Aloud is shown to the person', async ($, on) => {
   const toasts: string[] = []
   on('ui.toast', (_, e) => {
