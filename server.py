@@ -771,10 +771,14 @@ body.dragging::after {
 
   function audioContext() {
     if (!ctx) {
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
-      // The system can stop the output on its own, e.g. while the app's reader
-      // window is closed, and that can land after reading has started again.
-      ctx.onstatechange = () => { if (isPlaying && ctx.state !== 'running') ctx.resume(); };
+      const made = new (window.AudioContext || window.webkitAudioContext)();
+      // The system can suspend the output on its own, e.g. while the app's
+      // reader window is closed, and that can land after reading has started
+      // again. Only that is undone: an interruption is the system's to end.
+      made.onstatechange = () => {
+        if (made === ctx && isPlaying && made.state === 'suspended') made.resume();
+      };
+      ctx = made;
     }
     return ctx;
   }

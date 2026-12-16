@@ -56,7 +56,7 @@ test('a right-click with nothing selected gets no row', async $ => {
   await ui.unmount()
 })
 
-test('a failure to open Aloud is shown to the person', async ($, on) => {
+test('a failed hand-off to Aloud is shown to the person', async ($, on) => {
   const toasts: string[] = []
   on('ui.toast', (_, e) => {
     toasts.push(e.text)
@@ -73,6 +73,6 @@ test('a failure to open Aloud is shown to the person', async ($, on) => {
   })
   await ui.press({ key: 'read-in-aloud' })
 
-  expect(toasts).toEqual(["Couldn't open Aloud. Is it installed?"])
+  expect(toasts).toEqual(["Couldn't send the text to Aloud."])
   await ui.unmount()
 })

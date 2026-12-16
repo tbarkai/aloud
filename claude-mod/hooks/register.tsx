@@ -18,7 +18,7 @@ export const register: Register = on => {
       const { exitCode } = await $.process.run(['open', '-g', link])
 
       if (exitCode !== 0) {
-        $.ui.toast("Couldn't open Aloud. Is it installed?")
+        $.ui.toast("Couldn't send the text to Aloud.")
       }
     }
 

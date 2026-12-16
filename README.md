@@ -46,7 +46,7 @@ The app runs `server.py` from this checkout on a free local port. It doesn't car
 
 Open Settings from the menu bar menu, or with ⌘, while a reader window is open. There you pick the voice, the default speed and the Show Reader shortcut, and turn on Start at Login.
 
-To have selections read without the reader opening, turn off Open the reader window in Settings. Text sent from another app is then read in the background, and Play, Pause and Stop are in the menu bar menu. Show Reader still opens the window, with the text being read in it.
+To have selections read without the reader opening, turn off Open the reader window in Settings. Text sent from another app is then read in the background, the menu bar icon fills in while it reads, and Play, Pause and Stop are in the menu bar menu. Show Reader still opens the window, with the text being read in it.
 
 Another app can send text with a link, `aloud://read?text=…`, percent-encoded. Add `&reader=hidden` or `&reader=shown` to choose for that text, whatever the setting says.
 

@@ -23,6 +23,9 @@ final class ReaderWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKSc
     private var pending: (text: String, markdown: Bool)?
     /// Playback state as the page reports it, for controls outside the window.
     var onPlaybackChange: ((_ playing: Bool, _ canPlay: Bool) -> Void)?
+    /// Called before the window is shown to the user, whoever asked for it:
+    /// an error opens it too.
+    var onShow: (() -> Void)?
 
     init(settings: Settings) {
         self.settings = settings
@@ -101,7 +104,14 @@ final class ReaderWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKSc
         webView.evaluateJavaScript("togglePlay()")
     }
 
+    /// Stops reading and goes back to the start of the text, which stays.
+    func stop() {
+        guard pageLoaded else { return }
+        webView.evaluateJavaScript("pause(); if (sentences.length) jumpTo(0)")
+    }
+
     func show() {
+        onShow?()
         setUnseen(false)
         window.bringToFront()
     }
@@ -114,21 +124,25 @@ final class ReaderWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKSc
         window.ignoresMouseEvents = on
         window.hasShadow = !on
         // Above other windows so none can cover it, which WebKit treats as hidden;
-        // on every Space for the same reason; and out of Mission Control and ⌘`.
+        // on every Space, another app's full-screen one included, for the same
+        // reason; and out of Mission Control and ⌘`.
         window.level = on ? .floating : .normal
-        window.collectionBehavior = on ? [.canJoinAllSpaces, .transient, .ignoresCycle] : []
+        window.collectionBehavior =
+            on ? [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle] : []
     }
 
     /// Queues `text` to be read; call `serverReady(at:)` after to deliver it.
     /// Markdown is cleaned up by the server before reading. With `showWindow`
-    /// false a window the user has open stays as it is, and a closed one is
-    /// put on screen unseen.
+    /// false a window the user has open stays as it is, and a closed or
+    /// minimized one is put on screen unseen.
     func read(_ text: String, markdown: Bool = false, showWindow: Bool = true) {
         pending = (text, markdown)
         if showWindow {
             show()
         } else if !window.isVisible {
             setUnseen(true)
+            // A minimized window is off screen too, and ordering it front leaves it in the Dock.
+            if window.isMiniaturized { window.deminiaturize(nil) }
             window.orderFrontRegardless()
         }
     }

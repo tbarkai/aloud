@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         reader.onPlaybackChange = { [weak self] playing, canPlay in
             self?.updatePlaybackItems(playing: playing, canPlay: canPlay)
         }
+        reader.onShow = { [weak self] in self?.becomeRegularApp() }
         settings.showReaderHotKey.action = { [weak self] in self?.showReader() }
         settings.applyShortcut()
 
@@ -75,10 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .runModal()
             return
         }
-        read(
-            text, markdown: ["md", "markdown"].contains(url.pathExtension.lowercased()),
-            showWindow: settings.showReaderForSelections
-        )
+        // Opened in Aloud on purpose, so it shows the reader whatever the setting.
+        read(text, markdown: ["md", "markdown"].contains(url.pathExtension.lowercased()))
     }
 
     /// `aloud://read?text=…&reader=shown|hidden`, for other apps to send text
@@ -102,14 +101,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func read(_ text: String, markdown: Bool = false, showWindow: Bool = true) {
-        if showWindow { becomeRegularApp() }
         reader.read(text, markdown: markdown, showWindow: showWindow)
         Task {
             do {
                 reader.serverReady(at: try await server.ensureRunning())
             } catch {
                 // An error has nowhere else to appear, so it opens the reader.
-                becomeRegularApp()
                 reader.showMessage(error.localizedDescription)
             }
         }
@@ -135,8 +132,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         reader.togglePlay()
     }
 
+    @objc func stopReading() {
+        reader.stop()
+    }
+
     @objc func showReader() {
-        becomeRegularApp()
         reader.show()
         Task {
             if let endpoint = try? await server.ensureRunning() { reader.serverReady(at: endpoint) }
@@ -201,16 +201,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setUpStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        // The default status-item size draws the circle small; 16pt fills the menu bar height.
-        statusItem.button?.image = NSImage(
-            systemSymbolName: "waveform.circle", accessibilityDescription: "Aloud"
-        )?.withSymbolConfiguration(.init(pointSize: 16, weight: .regular))
+        setStatusIcon(playing: false)
 
         let menu = NSMenu()
         // The only playback controls there are while text is read with the reader closed.
         menu.autoenablesItems = false
         playPauseItem = menu.addItem(withTitle: "Play", action: #selector(togglePlay), keyEquivalent: "")
-        stopItem = menu.addItem(withTitle: "Stop", action: #selector(clearReader), keyEquivalent: "")
+        stopItem = menu.addItem(withTitle: "Stop", action: #selector(stopReading), keyEquivalent: "")
         updatePlaybackItems(playing: false, canPlay: false)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Read Clipboard", action: #selector(readClipboard), keyEquivalent: "")
@@ -222,7 +219,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.menu = menu
     }
 
+    // Filled while reading, so speech with the reader closed, which any app can
+    // start through an aloud:// link, visibly comes from Aloud.
+    private func setStatusIcon(playing: Bool) {
+        // The default status-item size draws the circle small; 16pt fills the menu bar height.
+        statusItem.button?.image = NSImage(
+            systemSymbolName: playing ? "waveform.circle.fill" : "waveform.circle",
+            accessibilityDescription: playing ? "Aloud, reading" : "Aloud"
+        )?.withSymbolConfiguration(.init(pointSize: 16, weight: .regular))
+    }
+
     private func updatePlaybackItems(playing: Bool, canPlay: Bool) {
+        setStatusIcon(playing: playing)
         playPauseItem.title = playing ? "Pause" : "Play"
         playPauseItem.isEnabled = canPlay
         stopItem.isEnabled = canPlay
