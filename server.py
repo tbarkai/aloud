@@ -581,6 +581,11 @@ body.dragging::after {
     if (settings.speed) setSpeed(settings.speed);
     if (markdown) text = await cleanMarkdown(text);
     await loadSentences(text);
+    // With the app's reader window closed, an output that sat idle can come
+    // back reporting that it runs while making no sound. A new one always plays.
+    clearTimeout(idleTimer);
+    ctx?.close();
+    ctx = null;
     if (sentences.length) playFrom(0);
   }
 
@@ -765,7 +770,12 @@ body.dragging::after {
   const FADE = 0.03;         // seconds, to avoid clicks when cutting a clip
 
   function audioContext() {
-    ctx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (!ctx) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      // The system can stop the output on its own, e.g. while the app's reader
+      // window is closed, and that can land after reading has started again.
+      ctx.onstatechange = () => { if (isPlaying && ctx.state !== 'running') ctx.resume(); };
+    }
     return ctx;
   }
 

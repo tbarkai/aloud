@@ -23,6 +23,11 @@ final class Settings: ObservableObject {
     @Published var defaultSpeed: Double {
         didSet { UserDefaults.standard.set(defaultSpeed, forKey: "defaultSpeed") }
     }
+    /// Off: text sent from another app is read without opening the reader,
+    /// and playback is controlled from the menu bar menu.
+    @Published var showReaderForSelections: Bool {
+        didSet { UserDefaults.standard.set(showReaderForSelections, forKey: "showReaderForSelections") }
+    }
     /// Loaded from the server so the list matches what it can synthesize.
     @Published var voices: [Voice] = []
     /// The login item lives in the system, not UserDefaults; this mirrors it.
@@ -50,6 +55,7 @@ final class Settings: ObservableObject {
         voice = defaults.string(forKey: "voice") ?? "bf_emma"
         let speed = defaults.double(forKey: "defaultSpeed")
         defaultSpeed = Settings.speedRange.contains(speed) ? speed : 1.3
+        showReaderForSelections = defaults.object(forKey: "showReaderForSelections") as? Bool ?? true
         // Never set means the default; empty data means the user removed it.
         if let data = defaults.data(forKey: "showReaderShortcut") {
             showReaderShortcut = try? JSONDecoder().decode(Shortcut.self, from: data)
@@ -201,6 +207,13 @@ struct SettingsView: View {
                     }
                 }
                 .padding(.vertical, 2)
+                Toggle("Open the reader window", isOn: $settings.showReaderForSelections)
+            } footer: {
+                if !settings.showReaderForSelections {
+                    Text("Text sent from another app is read in the background. Pause or stop it from the menu bar icon.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
             Section {
                 Toggle("Start at login", isOn: Binding(

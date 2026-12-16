@@ -6,6 +6,13 @@ import WebKit
 @MainActor
 final class ReaderWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     let window: NSWindow
+    /// True while the window is on screen for the user, not just kept there unseen.
+    var isShown: Bool { window.isVisible && !unseen }
+    /// The window is on screen but invisible, for reading in the background.
+    /// WebKit stops the audio of a page whose window is off screen once it has
+    /// sat idle, and a later read is then silent, so the page is never played hidden.
+    /// It stays that way between reads for the same reason.
+    private var unseen = false
     private let webView: WKWebView
     private let settings: Settings
     private let toolbar = ReaderToolbar()
@@ -14,6 +21,8 @@ final class ReaderWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKSc
     private var loadingReader = false
     private var server: ServerEndpoint?
     private var pending: (text: String, markdown: Bool)?
+    /// Playback state as the page reports it, for controls outside the window.
+    var onPlaybackChange: ((_ playing: Bool, _ canPlay: Bool) -> Void)?
 
     init(settings: Settings) {
         self.settings = settings
@@ -24,7 +33,7 @@ final class ReaderWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKSc
         // Match the page background while it loads, instead of flashing white in dark mode.
         webView.underPageBackgroundColor = .textBackgroundColor
 
-        window = NSWindow(
+        window = ReaderNSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 720, height: 640),
             // Full-size content: the page runs under the toolbar and scrolls beneath its glass.
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -64,7 +73,7 @@ final class ReaderWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKSc
 
         webView.configuration.userContentController.add(self, name: "reader")
 
-        toolbar.onTogglePlay = { [weak self] in self?.webView.evaluateJavaScript("togglePlay()") }
+        toolbar.onTogglePlay = { [weak self] in self?.togglePlay() }
         toolbar.onSpeedChange = { [weak self] speed in
             self?.webView.callAsyncJavaScript(
                 "readerSetSpeed(v)", arguments: ["v": speed], in: nil, in: .page
@@ -81,18 +90,47 @@ final class ReaderWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKSc
             speed: (state["speed"] as? NSNumber)?.doubleValue ?? settings.defaultSpeed,
             message: state["message"] as? String ?? ""
         )
-        progressLine.setProgress((state["progress"] as? NSNumber)?.doubleValue ?? 0)
+        let progress = (state["progress"] as? NSNumber)?.doubleValue ?? 0
+        let playing = state["playing"] as? Bool ?? false
+        progressLine.setProgress(progress)
+        onPlaybackChange?(playing, state["canPlay"] as? Bool ?? false)
+    }
+
+    func togglePlay() {
+        guard pageLoaded else { return }
+        webView.evaluateJavaScript("togglePlay()")
     }
 
     func show() {
+        setUnseen(false)
         window.bringToFront()
     }
 
+    private func setUnseen(_ on: Bool) {
+        guard on != unseen else { return }
+        unseen = on
+        (window as? ReaderNSWindow)?.refusesFocus = on
+        window.alphaValue = on ? 0 : 1
+        window.ignoresMouseEvents = on
+        window.hasShadow = !on
+        // Above other windows so none can cover it, which WebKit treats as hidden;
+        // on every Space for the same reason; and out of Mission Control and ⌘`.
+        window.level = on ? .floating : .normal
+        window.collectionBehavior = on ? [.canJoinAllSpaces, .transient, .ignoresCycle] : []
+    }
+
     /// Queues `text` to be read; call `serverReady(at:)` after to deliver it.
-    /// Markdown is cleaned up by the server before reading.
-    func read(_ text: String, markdown: Bool = false) {
+    /// Markdown is cleaned up by the server before reading. With `showWindow`
+    /// false a window the user has open stays as it is, and a closed one is
+    /// put on screen unseen.
+    func read(_ text: String, markdown: Bool = false, showWindow: Bool = true) {
         pending = (text, markdown)
-        show()
+        if showWindow {
+            show()
+        } else if !window.isVisible {
+            setUnseen(true)
+            window.orderFrontRegardless()
+        }
     }
 
     /// Loads the page from `server` if it isn't already, then reads any queued text.
@@ -121,6 +159,7 @@ final class ReaderWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKSc
         loadingReader = false
         toolbar.update(playing: false, canPlay: false, speed: settings.defaultSpeed, message: "")
         progressLine.setProgress(0)
+        onPlaybackChange?(false, false)
         let escaped = message
             .replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")
@@ -197,6 +236,14 @@ final class ReaderWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKSc
         // Stop reading when the window goes away; the page stays loaded for next time.
         webView.evaluateJavaScript("pause()")
     }
+}
+
+/// The reader's window, which takes no keyboard focus while it is unseen:
+/// keys typed into an invisible window would go nowhere the user can see.
+final class ReaderNSWindow: NSWindow {
+    var refusesFocus = false
+    override var canBecomeKey: Bool { !refusesFocus && super.canBecomeKey }
+    override var canBecomeMain: Bool { !refusesFocus && super.canBecomeMain }
 }
 
 extension NSWindow {

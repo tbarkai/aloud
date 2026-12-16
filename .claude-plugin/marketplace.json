@@ -1,0 +1,5 @@
+{
+  "name": "aloud",
+  "owner": { "name": "tbarkai" },
+  "plugins": [{ "name": "read-in-aloud", "source": "./claude-mod" }]
+}

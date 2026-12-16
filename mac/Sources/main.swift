@@ -7,6 +7,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var reader = ReaderWindow(settings: settings)
     private lazy var settingsWindow = SettingsWindow(settings: settings)
     private var statusItem: NSStatusItem!
+    private var playPauseItem: NSMenuItem!
+    private var stopItem: NSMenuItem!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // The "Read in Aloud" entry in the right-click menu is declared under NSServices in Info.plist.
@@ -15,6 +17,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = makeMainMenu()
         setUpStatusItem()
         settings.onVoiceChange = { [weak self] voice in self?.reader.setVoice(voice) }
+        reader.onPlaybackChange = { [weak self] playing, canPlay in
+            self?.updatePlaybackItems(playing: playing, canPlay: canPlay)
+        }
         settings.showReaderHotKey.action = { [weak self] in self?.showReader() }
         settings.applyShortcut()
 
@@ -52,12 +57,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             error.pointee = "No text was selected." as NSString
             return
         }
-        read(text)
+        read(text, showWindow: settings.showReaderForSelections)
     }
 
-    // Files dropped on the Dock icon, or opened with Open With.
+    // Files dropped on the Dock icon, or opened with Open With, and aloud:// links.
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let url = urls.first else { return }
+        if url.scheme == "aloud" {
+            readLink(url)
+            return
+        }
         var encoding = String.Encoding.utf8
         guard let text = (try? String(contentsOf: url, encoding: .utf8))
                 ?? (try? String(contentsOf: url, usedEncoding: &encoding))
@@ -66,16 +75,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .runModal()
             return
         }
-        read(text, markdown: ["md", "markdown"].contains(url.pathExtension.lowercased()))
+        read(
+            text, markdown: ["md", "markdown"].contains(url.pathExtension.lowercased()),
+            showWindow: settings.showReaderForSelections
+        )
     }
 
-    private func read(_ text: String, markdown: Bool = false) {
-        becomeRegularApp()
-        reader.read(text, markdown: markdown)
+    /// `aloud://read?text=…&reader=shown|hidden`, for other apps to send text
+    /// and say whether the reader opens. Without `reader`, the setting decides.
+    private func readLink(_ url: URL) {
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let value = { name in query.first { $0.name == name }?.value }
+        guard url.host == "read",
+              let text = value("text")?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty
+        else {
+            NSSound.beep()
+            return
+        }
+        let showWindow: Bool
+        switch value("reader") {
+        case "shown": showWindow = true
+        case "hidden": showWindow = false
+        default: showWindow = settings.showReaderForSelections
+        }
+        read(text, showWindow: showWindow)
+    }
+
+    private func read(_ text: String, markdown: Bool = false, showWindow: Bool = true) {
+        if showWindow { becomeRegularApp() }
+        reader.read(text, markdown: markdown, showWindow: showWindow)
         Task {
             do {
                 reader.serverReady(at: try await server.ensureRunning())
             } catch {
+                // An error has nowhere else to appear, so it opens the reader.
+                becomeRegularApp()
                 reader.showMessage(error.localizedDescription)
             }
         }
@@ -95,6 +129,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func clearReader() {
         reader.clear()
+    }
+
+    @objc func togglePlay() {
+        reader.togglePlay()
     }
 
     @objc func showReader() {
@@ -125,7 +163,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateActivationPolicy(closing: NSWindow?) {
-        let open = [reader.window, settingsWindow.window].contains { $0 !== closing && $0.isVisible }
+        let readerOpen = reader.window !== closing && reader.isShown
+        let settingsOpen = settingsWindow.window !== closing && settingsWindow.window.isVisible
+        let open = readerOpen || settingsOpen
         if !open { NSApp.setActivationPolicy(.accessory) }
     }
 
@@ -167,6 +207,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )?.withSymbolConfiguration(.init(pointSize: 16, weight: .regular))
 
         let menu = NSMenu()
+        // The only playback controls there are while text is read with the reader closed.
+        menu.autoenablesItems = false
+        playPauseItem = menu.addItem(withTitle: "Play", action: #selector(togglePlay), keyEquivalent: "")
+        stopItem = menu.addItem(withTitle: "Stop", action: #selector(clearReader), keyEquivalent: "")
+        updatePlaybackItems(playing: false, canPlay: false)
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Read Clipboard", action: #selector(readClipboard), keyEquivalent: "")
         menu.addItem(withTitle: "Show Reader", action: #selector(showReader), keyEquivalent: "")
         menu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: "")
@@ -174,6 +220,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Quit Aloud", action: #selector(NSApplication.terminate), keyEquivalent: "")
         for item in menu.items where item.action != #selector(NSApplication.terminate) { item.target = self }
         statusItem.menu = menu
+    }
+
+    private func updatePlaybackItems(playing: Bool, canPlay: Bool) {
+        playPauseItem.title = playing ? "Pause" : "Play"
+        playPauseItem.isEnabled = canPlay
+        stopItem.isEnabled = canPlay
     }
 }
 

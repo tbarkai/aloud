@@ -46,9 +46,27 @@ The app runs `server.py` from this checkout on a free local port. It doesn't car
 
 Open Settings from the menu bar menu, or with ⌘, while a reader window is open. There you pick the voice, the default speed and the Show Reader shortcut, and turn on Start at Login.
 
+To have selections read without the reader opening, turn off Open the reader window in Settings. Text sent from another app is then read in the background, and Play, Pause and Stop are in the menu bar menu. Show Reader still opens the window, with the text being read in it.
+
+Another app can send text with a link, `aloud://read?text=…`, percent-encoded. Add `&reader=hidden` or `&reader=shown` to choose for that text, whatever the setting says.
+
 To read a selection with a key instead of the right-click menu, open System Settings › Keyboard › Keyboard Shortcuts › Services › Text, find Read in Aloud, and give it a shortcut. Pick one with ⌘ that differs from the Show Reader shortcut.
 
 The server log is at `~/Library/Logs/Aloud/server.log`.
+
+### Reading from Claude
+
+The Claude desktop app doesn't show the Services menu, so `claude-mod/` holds a Claude Code mod that adds two rows to its right-click menu for selected text: Read in Aloud, and Read in Aloud in Background, which reads without opening the reader.
+
+```bash
+claude plugin marketplace add ./
+```
+
+```bash
+claude plugin install read-in-aloud@aloud
+```
+
+Run both from this folder. The mod is read from this checkout, so it follows your edits here.
 
 ### Troubleshooting
 

@@ -47,6 +47,18 @@
 			</array>
 		</dict>
 	</array>
+	<!-- aloud://read?text=…&reader=shown|hidden: text sent by another app. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>dev.local.Aloud</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>aloud</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSServices</key>
 	<array>
 		<dict>
